@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Alice Florist & Hampers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="hero"><div class="wrap hero-in">
+  <a class="tautan" href="kasir.html">Halaman Kasir</a>
+  <h1 id="namaToko">Alice Florist & Hampers</h1>
+  <p class="tag" id="tagline">Rangkaian buket cantik & hampers spesial untuk setiap momen</p>
+  <p class="desk" id="deskripsi">Melayani pemesanan buket bunga, buket snack, dan hampers eksklusif.</p>
+  <div class="info">
+    <span class="chip" id="jam">Jam buka</span>
+    <span class="chip" id="lokasi">Lokasi</span>
+  </div>
+</div></header>
+
+<div class="wrap">
+  <div class="kat" id="kat"></div>
+
+  <div class="isi">
+    <div>
+      <h2 id="judulMenu">Katalog Produk</h2>
+      <div class="menu" id="menu"></div>
+    </div>
+
+    <div class="keranjang">
+      <h3>Pesananmu</h3>
+      <label>Nama pemesan</label>
+      <input id="nama" placeholder="Nama kamu">
+      <label>Nomor Meja / Antrean</label>
+      <input id="meja" placeholder="mis. 01 atau Ambil Sendiri">
+      <label>Catatan / Kartu Ucapan (opsional)</label>
+      <textarea id="catatan" placeholder="mis. Tulisan di kartu: Happy Graduation Sinta!"></textarea>
+      <div id="daftarK"><p class="k-kosong">Belum ada menu dipilih.</p></div>
+      <div class="k-total">Total <b id="total">Rp0</b></div>
+      <button class="bayar" id="bayar" disabled>Pesan Sekarang</button>
+      <div class="sukses" id="sukses" style="display:none; color:green; margin-top:10px;">Pesanan terkirim ke kasir. Terima kasih!</div>
+    </div>
+  </div>
+</div>
+
+<footer id="footer">Alice Florist & Hampers · UAS Basis Data · Alicia Zinta Maharani (43050250019)</footer>
+
+<script type="module">
+import { TOKO, firebaseConfig, KATEGORI, PRODUK } from "./config.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getDatabase, ref, push } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+// Inisialisasi Firebase Realtime Database v10 (modular)
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const dbRef = ref(db, "pesanan");
+
+document.getElementById("namaToko").textContent = TOKO.nama;
+document.getElementById("tagline").textContent = TOKO.tagline;
+document.getElementById("deskripsi").textContent = TOKO.deskripsi;
+document.getElementById("jam").textContent = "🕒 " + TOKO.jam;
+document.getElementById("lokasi").textContent = "📍 " + TOKO.lokasi;
+document.getElementById("footer").textContent = TOKO.nama + " · UAS Basis Data · Alicia Zinta Maharani (43050250019)";
+document.title = TOKO.nama;
+
+const rupiah = n => "Rp" + n.toLocaleString("id-ID");
+let kategoriAktif = "Semua";
+
+const katBox = document.getElementById("kat");
+["Semua", ...KATEGORI].forEach(k => {
+  const b = document.createElement("button");
+  b.textContent = k;
+  if (k === "Semua") b.classList.add("on");
+  b.onclick = () => {
+    kategoriAktif = k;
+    [...katBox.children].forEach(x => x.classList.toggle("on", x === b));
+    renderMenu();
+  };
+  katBox.appendChild(b);
+});
+
+const menuBox = document.getElementById("menu");
+function renderMenu(){
+  const list = PRODUK.filter(p => kategoriAktif === "Semua" || p.kategori === kategoriAktif);
+  menuBox.innerHTML = list.map(p => {
+    const i = PRODUK.indexOf(p);
+    const foto = p.gambar ? `<img src="${p.gambar}" alt="${p.nama}">` : p.emoji;
+    return `
+      <div class="produk">
+        <div class="foto">${foto}</div>
+        <div class="isi-p">
+          <h3>${p.nama}</h3>
+          <div class="desk">${p.deskripsi || ""}</div>
+          <div class="harga">${rupiah(p.harga)}</div>
+          <button data-i="${i}">+ Pesan</button>
+        </div>
+      </div>`;
+  }).join("");
+}
+renderMenu();
+
+menuBox.addEventListener("click", e => {
+  const b = e.target.closest("button[data-i]");
+  if (b) tambah(+b.dataset.i);
+});
+
+let keranjang = [];
+function tambah(i){
+  const ada = keranjang.find(k => k.i === i);
+  if (ada) ada.jumlah++; else keranjang.push({ i, jumlah:1 });
+  renderK();
+}
+function ubah(i, d){
+  const k = keranjang.find(x => x.i === i); if(!k) return;
+  k.jumlah += d;
+  if (k.jumlah <= 0) keranjang = keranjang.filter(x => x.i !== i);
+  renderK();
+}
+const daftarK = document.getElementById("daftarK");
+const totalEl = document.getElementById("total");
+const btn = document.getElementById("bayar");
+function renderK(){
+  if (!keranjang.length){ daftarK.innerHTML = '<p class="k-kosong">Belum ada menu dipilih.</p>'; totalEl.textContent="Rp0"; btn.disabled=true; return; }
+  let total = 0;
+  daftarK.innerHTML = keranjang.map(k => {
+    const p = PRODUK[k.i]; const sub = p.harga*k.jumlah; total += sub;
+    return `<div class="k-item"><div class="k-nama">${p.nama}<div class="k-sub">${rupiah(sub)}</div></div>
+      <div class="step"><button data-kurang="${k.i}">-</button><span>${k.jumlah}</span><button data-tambah="${k.i}">+</button></div></div>`;
+  }).join("");
+  totalEl.textContent = rupiah(total); btn.disabled = false;
+}
+daftarK.addEventListener("click", e => {
+  const plus = e.target.closest("button[data-tambah]");
+  const minus = e.target.closest("button[data-kurang]");
+  if (plus) ubah(+plus.dataset.tambah, +1);
+  if (minus) ubah(+minus.dataset.kurang, -1);
+});
+
+btn.addEventListener("click", async () => {
+  const nama = document.getElementById("nama").value.trim();
+  const meja = document.getElementById("meja").value.trim();
+  const catatan = document.getElementById("catatan").value.trim();
+  if (!nama){ alert("Isi nama pemesan dulu yaa ☺️"); return; }
+  if (!keranjang.length) return;
+  
+  const items = keranjang.map(k => ({ menu:PRODUK[k.i].nama, jumlah:k.jumlah, harga:PRODUK[k.i].harga, subtotal:PRODUK[k.i].harga*k.jumlah }));
+  const total = items.reduce((s,it)=>s+it.subtotal,0);
+  
+  btn.disabled = true;
+  
+  try {
+    await push(dbRef, {
+      nama_pemesan: nama,
+      meja: meja || "-",
+      catatan: catatan || "",
+      items: items,
+      total: total,
+      status: "baru",
+      waktu: Date.now()
+    });
+
+    keranjang = []; renderK();
+    document.getElementById("nama").value=""; document.getElementById("meja").value=""; document.getElementById("catatan").value="";
+    const ok = document.getElementById("sukses"); ok.style.display="block"; setTimeout(()=>ok.style.display="none",2600);
+  } catch (error) {
+    console.error("Gagal mengirim pesanan: ", error);
+    alert("Gagal mengirim pesanan, periksa koneksi atau console.");
+  } finally {
+    btn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
